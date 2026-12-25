@@ -1,0 +1,824 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>3D-эскиз гостиной из гипсокартона (неправильный параллелепипед)</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    background: #12151c;
+    color: #e6e9ef;
+    overflow: hidden;
+    display: flex;
+    height: 100vh;
+    width: 100vw;
+  }
+  #canvas-wrap {
+    flex: 1;
+    position: relative;
+    cursor: grab;
+    background: radial-gradient(circle at center, #1e2430 0%, #0f1218 100%);
+  }
+  #canvas-wrap:active { cursor: grabbing; }
+  canvas { display: block; width: 100%; height: 100%; }
+  #sidebar {
+    width: 340px;
+    background: #181c26;
+    border-left: 1px solid #2a3142;
+    padding: 18px;
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+    overflow-y: auto;
+    z-index: 10;
+  }
+  h1 { font-size: 16px; font-weight: 600; color: #fff; line-height: 1.3; }
+  .subtitle { font-size: 12px; color: #94a3b8; margin-top: 4px; }
+  .section {
+    background: #202634;
+    border: 1px solid #2e364a;
+    border-radius: 8px;
+    padding: 12px;
+  }
+  .section-title {
+    font-size: 11px;
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+    color: #94a3b8;
+    margin-bottom: 8px;
+    font-weight: 600;
+  }
+  .btn-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 6px;
+  }
+  button {
+    background: #2b3346;
+    color: #e2e8f0;
+    border: 1px solid #3b465e;
+    border-radius: 6px;
+    padding: 8px 10px;
+    font-size: 12px;
+    cursor: pointer;
+    transition: all 0.15s;
+    text-align: left;
+  }
+  button:hover { background: #38435c; border-color: #60a5fa; }
+  button.active {
+    background: #2563eb;
+    border-color: #3b82f6;
+    color: #fff;
+    font-weight: 500;
+  }
+  .toggle-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 6px 0;
+    font-size: 13px;
+    border-bottom: 1px solid #2a3142;
+  }
+  .toggle-row:last-child { border-bottom: none; padding-bottom: 0; }
+  input[type="checkbox"] {
+    width: 16px;
+    height: 16px;
+    accent-color: #3b82f6;
+    cursor: pointer;
+  }
+  .specs {
+    font-size: 12px;
+    line-height: 1.55;
+    color: #cbd5e1;
+  }
+  .specs b { color: #f8fafc; }
+  .badge {
+    display: inline-block;
+    padding: 2px 6px;
+    border-radius: 4px;
+    font-size: 11px;
+    background: #1e3a8a;
+    color: #93c5fd;
+    margin-right: 4px;
+  }
+  #hud {
+    position: absolute;
+    top: 14px;
+    left: 14px;
+    background: rgba(24, 28, 38, 0.85);
+    border: 1px solid #2e364a;
+    border-radius: 8px;
+    padding: 10px 14px;
+    font-size: 12px;
+    pointer-events: none;
+    max-width: 380px;
+    backdrop-filter: blur(4px);
+  }
+  #hud-title { font-weight: 600; color: #60a5fa; margin-bottom: 4px; }
+  #hud-desc { color: #cbd5e1; line-height: 1.4; }
+  #controls-hint {
+    position: absolute;
+    bottom: 14px;
+    left: 14px;
+    background: rgba(24, 28, 38, 0.78);
+    border: 1px solid #2e364a;
+    border-radius: 6px;
+    padding: 6px 10px;
+    font-size: 11px;
+    color: #94a3b8;
+    pointer-events: none;
+  }
+  @media (max-width: 820px) {
+    body { flex-direction: column; }
+    #sidebar { width: 100%; height: 42vh; border-left: none; border-top: 1px solid #2a3142; }
+    #canvas-wrap { height: 58vh; }
+  }
+</style>
+</head>
+<body>
+
+<div id="canvas-wrap">
+  <canvas id="scene"></canvas>
+  <div id="hud">
+    <div id="hud-title">Общий вид 3D (внутри помещения)</div>
+    <div id="hud-desc">Неправильный параллелепипед: AD=4,70м, GH=4,55м, AG=6,00м, DH=6,10м. Высоты: B=2,30м, C=2,05м, E=2,10м, F=2,00м.</div>
+  </div>
+  <div id="controls-hint">ЛКМ — вращение • Колесо / щипок — масштаб • ПКМ — сдвиг</div>
+</div>
+
+<div id="sidebar">
+  <div>
+    <h1>Проект обшивки ГКЛ: Гостиная</h1>
+    <div class="subtitle">Автономная 3D-модель с уступами и геометрией</div>
+  </div>
+
+  <div class="section">
+    <div class="section-title">Ракурсы и плоскости</div>
+    <div class="btn-grid">
+      <button class="active" data-view="iso">Общий 3D вид</button>
+      <button data-view="top">Вид сверху (план)</button>
+      <button data-view="wall_left">Левая ABGE (Диван)</button>
+      <button data-view="wall_right">Правая CDHF (ТВ)</button>
+      <button data-view="wall_front">Передняя ABCD (Дверь)</button>
+      <button data-view="wall_back">Задняя EFHG (3 окна)</button>
+      <button data-view="ceiling" style="grid-column: span 2;">Потолок BCFE (вид снизу вверх)</button>
+    </div>
+  </div>
+
+  <div class="section">
+    <div class="section-title">Настройки отображения</div>
+    <div class="toggle-row">
+      <span>LED-подсветка уступов</span>
+      <input type="checkbox" id="toggle-led" checked>
+    </div>
+    <div class="toggle-row">
+      <span>Прозрачность передних стен</span>
+      <input type="checkbox" id="toggle-xray" checked>
+    </div>
+    <div class="toggle-row">
+      <span>Подписи углов (A–H) и размеры</span>
+      <input type="checkbox" id="toggle-labels" checked>
+    </div>
+    <div class="toggle-row">
+      <span>Каркас профиля ГКЛ (схема)</span>
+      <input type="checkbox" id="toggle-wire">
+    </div>
+  </div>
+
+  <div class="section specs">
+    <div class="section-title">Спецификация уступов</div>
+    <p><span class="badge">BCFE</span> <b>Потолок:</b> базовый ГКЛ (-3,5 см) + 2 диагональные трапеции от угла B (-7 см и -11 см).</p>
+    <p style="margin-top:6px;"><span class="badge">ABGE</span> <b>Левая (6,0 м):</b> 3 ступенчатые ниши глубиной 15 см со спадом высоты вслед за потолком.</p>
+    <p style="margin-top:6px;"><span class="badge">CDHF</span> <b>Правая (6,1 м):</b> нижний подиум-консоль (В 42 × Г 35 см) + вертикальные панели (+3 см).</p>
+    <p style="margin-top:6px;"><span class="badge">ABCD</span> <b>Передняя (4,7 м):</b> дверь 0,8×2,0 м по центру + асимметричный портал (+5 см) в угол B.</p>
+    <p style="margin-top:6px;"><span class="badge">EFHG</span> <b>Задняя (4,55 м):</b> 3 окна 0,68×1,02 м (отступы 0,4 м), выравнивающая стена (25→15 см), консоль 0,5 м и 2 ниши.</p>
+  </div>
+</div>
+
+<script>
+(function() {
+  const canvas = document.getElementById('scene');
+  const ctx = canvas.getContext('2d');
+  const wrap = document.getElementById('canvas-wrap');
+
+  // Exact room coordinates in meters (x: width, y: height, z: depth)
+  // A(0, 0, 0), D(4.70, 0, 0), G(0.05, 0, 6.00), H(4.60, 0, 6.10)
+  // Calculated from AD=4.70, GH=4.55, AG=6.00, DH=6.10
+  const xG = (6.00*6.00 - 6.10*6.10 + (4.70 - 4.55)*(4.70 + 4.55)) / (2 * (4.70 - 4.55));
+  // For slightly non-parallel trapezium, exact intersection of circles:
+  // Let A=(0,0), D=(4.70,0). G=(gx, gz), H=(hx, hz) with dist(G,H)=4.55, dist(A,G)=6.0, dist(D,H)=6.1
+  // Symmetric centered approximation with exact side lengths:
+  const gx = 0.05, gz = Math.sqrt(6.00*6.00 - gx*gx);
+  const hx = 4.60, hz = Math.sqrt(6.10*6.10 - (4.70 - hx)*(4.70 - hx));
+
+  const P = {
+    A: { x: 0.00, y: 0.00, z: 0.00 },
+    D: { x: 4.70, y: 0.00, z: 0.00 },
+    G: { x: gx,   y: 0.00, z: gz   },
+    H: { x: hx,   y: 0.00, z: hz   },
+    B: { x: 0.00, y: 2.30, z: 0.00 },
+    C: { x: 4.70, y: 2.05, z: 0.00 },
+    E: { x: gx,   y: 2.10, z: gz   },
+    F: { x: hx,   y: 2.00, z: hz   }
+  };
+
+  const center = { x: 2.34, y: 1.08, z: 3.02 };
+
+  // Camera state
+  let cam = {
+    yaw: -0.62,
+    pitch: 0.34,
+    dist: 10.5,
+    panX: 0,
+    panY: 0
+  };
+
+  let targetCam = { ...cam };
+  let currentView = 'iso';
+
+  const state = {
+    led: true,
+    xray: true,
+    labels: true,
+    wire: false
+  };
+
+  const viewDescriptions = {
+    iso: {
+      title: 'Общий вид 3D (внутри помещения)',
+      desc: 'Неправильный параллелепипед: AD=4,70м, GH=4,55м, AG=6,00м, DH=6,10м. Высоты: B=2,30м, C=2,05м, E=2,10м, F=2,00м.'
+    },
+    top: {
+      title: 'План сверху (компенсация клина)',
+      desc: 'Задняя фальшстена EFHG переменного сечения (25 см у G -> 15 см у H) выравнивает геометрию трапеции в плане.'
+    },
+    wall_left: {
+      title: 'Левая стена ABGE (6,00 м) — Зона дивана',
+      desc: 'Три ступенчатые прямоугольные ниши глубиной 15 см: верхний край опускается шагами по 6–7 см вслед за уклоном потолка (2,30 -> 2,10 м).'
+    },
+    wall_right: {
+      title: 'Правая стена CDHF (6,10 м) — ТВ-зона',
+      desc: 'Нижний короб-подиум (высота 42 см, глубина 35 см) выравнивает горизонт, а вертикальные панели ГКЛ (+3 см) вытягивают низкую стену (2,05 -> 2,00 м).'
+    },
+    wall_front: {
+      title: 'Передняя стена ABCD (4,70 м) — Дверь 0,8×2,0 м',
+      desc: 'Дверь строго по центру (отступы 1,95 м). Асимметричный портал из ГКЛ (+5 см) уводит акцент в высокий левый угол B (2,30 м).'
+    },
+    wall_back: {
+      title: 'Задняя стена EFHG (4,55 м) — Три окна',
+      desc: 'Окна 0,68×1,02 м на высоте 0,50 м (отступы по 0,40 м). Единый подоконник-консоль, глубокие откосы (25->15 см) и 2 ниши в простенках.'
+    },
+    ceiling: {
+      title: 'Потолок BCFE — Диагональные трапеции',
+      desc: 'Два накладных яруса (-7 см и -11 см) расходятся по диагонали от самого высокого угла B (2,30 м) к центру, маскируя двойной уклон.'
+    }
+  };
+
+  // Vector helpers
+  function lerp(a, b, t) { return a + (b - a) * t; }
+  function lerp3(p1, p2, t) {
+    return { x: lerp(p1.x, p2.x, t), y: lerp(p1.y, p2.y, t), z: lerp(p1.z, p2.z, t) };
+  }
+  function bilerp(p00, p10, p01, p11, u, v) {
+    const a = lerp3(p00, p10, u);
+    const b = lerp3(p01, p11, u);
+    return lerp3(a, b, v);
+  }
+  function sub(a, b) { return { x: a.x - b.x, y: a.y - b.y, z: a.z - b.z }; }
+  function cross(a, b) {
+    return {
+      x: a.y * b.z - a.z * b.y,
+      y: a.z * b.x - a.x * b.z,
+      z: a.x * b.y - a.y * b.x
+    };
+  }
+  function norm(v) {
+    const l = Math.hypot(v.x, v.y, v.z) || 1;
+    return { x: v.x / l, y: v.y / l, z: v.z / l };
+  }
+  function dot(a, b) { return a.x * b.x + a.y * b.y + a.z * b.z; }
+
+  // Build 3D polygons list
+  function buildGeometry() {
+    const polys = [];
+    const lines = [];
+
+    function addQuad(pts, color, group, isLed = false, stroke = '#475569') {
+      const n = norm(cross(sub(pts[1], pts[0]), sub(pts[2], pts[0])));
+      polys.push({ pts, color, group, isLed, normal: n, stroke });
+    }
+
+    function addBoxFromQuad(q, normalDir, depth, colorFront, colorSide, group, ledSide = false) {
+      const f = q.map(p => ({
+        x: p.x + normalDir.x * depth,
+        y: p.y + normalDir.y * depth,
+        z: p.z + normalDir.z * depth
+      }));
+      addQuad(f, colorFront, group);
+      for (let i = 0; i < 4; i++) {
+        const j = (i + 1) % 4;
+        addQuad([q[i], q[j], f[j], f[i]], ledSide ? '#fde047' : colorSide, group, ledSide);
+      }
+    }
+
+    // 1. Floor (ADHG)
+    addQuad([P.A, P.D, P.H, P.G], '#28231f', 'floor', false, '#3f3730');
+    // Subtle floor planks
+    for (let i = 1; i < 10; i++) {
+      const t = i / 10;
+      lines.push({ a: lerp3(P.A, P.D, t), b: lerp3(P.G, P.H, t), color: 'rgba(255,255,255,0.05)', group: 'floor' });
+    }
+
+    // 2. Ceiling Base (BCFE) - slightly dropped by 3.5cm
+    const cDrop = 0.035;
+    const cB = { ...P.B, y: P.B.y - cDrop };
+    const cC = { ...P.C, y: P.C.y - cDrop };
+    const cE = { ...P.E, y: P.E.y - cDrop };
+    const cF = { ...P.F, y: P.F.y - cDrop };
+    addQuad([cB, cE, cF, cC], '#cbd5e1', 'ceiling');
+
+    // Ceiling Trapezoid Tier 1 (-7cm from base)
+    const t1 = [
+      bilerp(cB, cC, cE, cF, 0.03, 0.03),
+      bilerp(cB, cC, cE, cF, 0.72, 0.03),
+      bilerp(cB, cC, cE, cF, 0.48, 0.68),
+      bilerp(cB, cC, cE, cF, 0.03, 0.56)
+    ];
+    addBoxFromQuad(t1, { x: 0, y: -1, z: 0 }, 0.07, '#e2e8f0', '#94a3b8', 'ceiling', true);
+
+    // Ceiling Trapezoid Tier 2 (-11cm from base, near high corner B)
+    const t1Low = t1.map(p => ({ ...p, y: p.y - 0.07 }));
+    const t2 = [
+      bilerp(t1Low[0], t1Low[1], t1Low[3], t1Low[2], 0.04, 0.04),
+      bilerp(t1Low[0], t1Low[1], t1Low[3], t1Low[2], 0.68, 0.04),
+      bilerp(t1Low[0], t1Low[1], t1Low[3], t1Low[2], 0.45, 0.65),
+      bilerp(t1Low[0], t1Low[1], t1Low[3], t1Low[2], 0.04, 0.55)
+    ];
+    addBoxFromQuad(t2, { x: 0, y: -1, z: 0 }, 0.045, '#f8fafc', '#cbd5e1', 'ceiling', true);
+
+    // 3. Left Wall (ABGE - 6.00m, Sofa wall)
+    addQuad([P.A, P.G, P.E, P.B], '#64748b', 'wall_left');
+    const nLeft = norm(cross(sub(P.G, P.A), sub(P.B, P.A))); // inward normal (+x)
+    // 3 Stepped niches frame along ABGE
+    for (let s = 0; s < 3; s++) {
+      const u0 = 0.06 + s * 0.30;
+      const u1 = u0 + 0.27;
+      const topH = 2.02 - s * 0.065; // stepped down following ceiling slope
+      const botH = 0.85;
+      const p00 = { x: lerp(P.A.x, P.G.x, u0), y: botH, z: lerp(P.A.z, P.G.z, u0) };
+      const p10 = { x: lerp(P.A.x, P.G.x, u1), y: botH, z: lerp(P.A.z, P.G.z, u1) };
+      const p11 = { x: lerp(P.A.x, P.G.x, u1), y: topH, z: lerp(P.A.z, P.G.z, u1) };
+      const p01 = { x: lerp(P.A.x, P.G.x, u0), y: topH, z: lerp(P.A.z, P.G.z, u0) };
+      // Frame surround with 15cm depth
+      const frameW = 0.035;
+      // Top beam of niche
+      addBoxFromQuad([
+        { ...p01, y: topH - 0.08 }, { ...p11, y: topH - 0.08 }, p11, p01
+      ], nLeft, 0.15, '#94a3b8', '#475569', 'wall_left', true);
+      // Bottom sill of niche
+      addBoxFromQuad([
+        p00, p10, { ...p10, y: botH + 0.07 }, { ...p00, y: botH + 0.07 }
+      ], nLeft, 0.15, '#94a3b8', '#475569', 'wall_left', false);
+      // Left & right pillars
+      addBoxFromQuad([
+        p00, lerp3(p00, p10, 0.08), lerp3(p01, p11, 0.08), p01
+      ], nLeft, 0.15, '#94a3b8', '#475569', 'wall_left', false);
+      addBoxFromQuad([
+        lerp3(p00, p10, 0.92), p10, p11, lerp3(p01, p11, 0.92)
+      ], nLeft, 0.15, '#94a3b8', '#475569', 'wall_left', false);
+    }
+
+    // 4. Right Wall (CDHF - 6.10m, TV wall)
+    addQuad([P.D, P.C, P.F, P.H], '#5b6b82', 'wall_right');
+    const nRight = norm(cross(sub(P.C, P.D), sub(P.H, P.D))); // inward normal (-x)
+    // Lower podium-console: height 0.42m, depth 0.35m along full length
+    const pod00 = { ...P.D, y: 0 };
+    const pod10 = { ...P.H, y: 0 };
+    const pod11 = { ...P.H, y: 0.42 };
+    const pod01 = { ...P.D, y: 0.42 };
+    addBoxFromQuad([pod00, pod01, pod11, pod10], nRight, 0.35, '#475569', '#334155', 'wall_right', true);
+
+    // Vertical relief GKL panels above podium (+3cm)
+    const panelSpecs = [
+      [0.06, 0.14], [0.16, 0.26], [0.28, 0.35],
+      [0.64, 0.72], [0.74, 0.84], [0.86, 0.94]
+    ];
+    panelSpecs.forEach(([u0, u1]) => {
+      const yTop = lerp(1.94, 1.89, (u0 + u1) / 2);
+      const q = [
+        { x: lerp(P.D.x, P.H.x, u0), y: 0.48, z: lerp(P.D.z, P.H.z, u0) },
+        { x: lerp(P.D.x, P.H.x, u0), y: yTop, z: lerp(P.D.z, P.H.z, u0) },
+        { x: lerp(P.D.x, P.H.x, u1), y: yTop, z: lerp(P.D.z, P.H.z, u1) },
+        { x: lerp(P.D.x, P.H.x, u1), y: 0.48, z: lerp(P.D.z, P.H.z, u1) }
+      ];
+      addBoxFromQuad(q, nRight, 0.03, '#94a3b8', '#64748b', 'wall_right', false);
+    });
+    // TV screen mockup in center
+    const tvQ = [
+      { x: lerp(P.D.x, P.H.x, 0.39), y: 0.72, z: lerp(P.D.z, P.H.z, 0.39) },
+      { x: lerp(P.D.x, P.H.x, 0.39), y: 1.48, z: lerp(P.D.z, P.H.z, 0.39) },
+      { x: lerp(P.D.x, P.H.x, 0.61), y: 1.48, z: lerp(P.D.z, P.H.z, 0.61) },
+      { x: lerp(P.D.x, P.H.x, 0.61), y: 0.72, z: lerp(P.D.z, P.H.z, 0.61) }
+    ];
+    addBoxFromQuad(tvQ, nRight, 0.04, '#0f172a', '#1e293b', 'wall_right', false);
+
+    // 5. Front Wall (ABCD - 4.70m, Door 0.80 x 2.00m centered at x = 1.95..2.75)
+    // Wall split around door so door opening is visible
+    addQuad([{ x: 0, y: 0, z: 0 }, { x: 1.95, y: 0, z: 0 }, { x: 1.95, y: 2.20, z: 0 }, P.B], '#64748b', 'wall_front');
+    addQuad([{ x: 2.75, y: 0, z: 0 }, P.D, P.C, { x: 2.75, y: 2.15, z: 0 }], '#64748b', 'wall_front');
+    addQuad([{ x: 1.95, y: 2.00, z: 0 }, { x: 2.75, y: 2.00, z: 0 }, { x: 2.75, y: 2.15, z: 0 }, { x: 1.95, y: 2.20, z: 0 }], '#64748b', 'wall_front');
+    // Door leaf
+    addQuad([{ x: 1.95, y: 0, z: -0.02 }, { x: 2.75, y: 0, z: -0.02 }, { x: 2.75, y: 2.00, z: -0.02 }, { x: 1.95, y: 2.00, z: -0.02 }], '#334155', 'wall_front');
+
+    const nFront = { x: 0, y: 0, z: 1 };
+    // Asymmetric GKL Portal around door (+5cm) shifted left toward high corner B
+    // Left wide wing (x: 0.55 to 1.95)
+    addBoxFromQuad([
+      { x: 0.55, y: 0, z: 0 }, { x: 1.95, y: 0, z: 0 },
+      { x: 1.95, y: 2.16, z: 0 }, { x: 0.55, y: 2.23, z: 0 }
+    ], nFront, 0.05, '#94a3b8', '#475569', 'wall_front', true);
+    // Header over door (x: 1.95 to 3.10, y: 2.00 to slope)
+    addBoxFromQuad([
+      { x: 1.95, y: 2.00, z: 0 }, { x: 3.10, y: 2.00, z: 0 },
+      { x: 3.10, y: 2.10, z: 0 }, { x: 1.95, y: 2.16, z: 0 }
+    ], nFront, 0.05, '#94a3b8', '#475569', 'wall_front', true);
+    // Right narrow vertical strip (x: 2.75 to 3.10)
+    addBoxFromQuad([
+      { x: 2.75, y: 0, z: 0 }, { x: 3.10, y: 0, z: 0 },
+      { x: 3.10, y: 2.00, z: 0 }, { x: 2.75, y: 2.00, z: 0 }
+    ], nFront, 0.05, '#94a3b8', '#475569', 'wall_front', true);
+
+    // 6. Back Wall (EFHG - 4.55m, 3 windows 0.68 x 1.02m at y=0.50..1.52, side offsets 0.40m)
+    // Wall parameter u from 0 (left G/E) to 1 (right H/F)
+    const uWin = [
+      [0.40 / 4.55, (0.40 + 0.68) / 4.55],
+      [(0.40 + 0.68 + 0.855) / 4.55, (0.40 + 0.68 + 0.855 + 0.68) / 4.55],
+      [(4.55 - 0.40 - 0.68) / 4.55, (4.55 - 0.40) / 4.55]
+    ];
+    const nBack = norm(cross(sub(P.E, P.G), sub(P.H, P.G))); // inward normal (-z)
+
+    // Back base wall with window cutouts
+    const uBreaks = [0, uWin[0][0], uWin[0][1], uWin[1][0], uWin[1][1], uWin[2][0], uWin[2][1], 1];
+    for (let i = 0; i < uBreaks.length - 1; i++) {
+      const u0 = uBreaks[i], u1 = uBreaks[i + 1];
+      const isWindow = (i === 1 || i === 3 || i === 5);
+      const b0 = lerp3(P.G, P.H, u0), b1 = lerp3(P.G, P.H, u1);
+      const t0 = lerp3(P.E, P.F, u0), t1 = lerp3(P.E, P.F, u1);
+      if (!isWindow) {
+        addQuad([b0, b1, t1, t0], '#64748b', 'wall_back');
+      } else {
+        // Below window (0..0.50)
+        addQuad([b0, b1, { ...b1, y: 0.50 }, { ...b0, y: 0.50 }], '#64748b', 'wall_back');
+        // Above window (1.52..top)
+        addQuad([{ ...b0, y: 1.52 }, { ...b1, y: 1.52 }, t1, t0], '#64748b', 'wall_back');
+        // Window glass
+        addQuad([
+          { ...b0, y: 0.50 }, { ...b1, y: 0.50 },
+          { ...b1, y: 1.52 }, { ...b0, y: 1.52 }
+        ], 'rgba(56, 189, 248, 0.35)', 'wall_back');
+      }
+    }
+
+    // Variable depth false-wall framing around windows (25cm at G -> 15cm at H)
+    // Solid piers between windows & outer edges up to y = top - 0.11 (curtain niche)
+    for (let i = 0; i < uBreaks.length - 1; i++) {
+      const u0 = uBreaks[i], u1 = uBreaks[i + 1];
+      const isWindow = (i === 1 || i === 3 || i === 5);
+      if (!isWindow) {
+        const d0 = lerp(0.25, 0.15, u0);
+        const d1 = lerp(0.25, 0.15, u1);
+        const b0 = lerp3(P.G, P.H, u0), b1 = lerp3(P.G, P.H, u1);
+        const t0 = { ...lerp3(P.E, P.F, u0), y: lerp(2.10, 2.00, u0) - 0.11 };
+        const t1 = { ...lerp3(P.E, P.F, u1), y: lerp(2.10, 2.00, u1) - 0.11 };
+        const fb0 = { x: b0.x + nBack.x * d0, y: 0.50, z: b0.z + nBack.z * d0 };
+        const fb1 = { x: b1.x + nBack.x * d1, y: 0.50, z: b1.z + nBack.z * d1 };
+        const ft0 = { x: t0.x + nBack.x * d0, y: t0.y, z: t0.z + nBack.z * d0 };
+        const ft1 = { x: t1.x + nBack.x * d1, y: t1.y, z: t1.z + nBack.z * d1 };
+        addQuad([fb0, fb1, ft1, ft0], '#94a3b8', 'wall_back');
+        // Window jambs (revealed sides)
+        if (i > 0) {
+          addQuad([{ ...b0, y: 0.50 }, fb0, ft0, { ...t0, y: t0.y }], '#cbd5e1', 'wall_back');
+        }
+        if (i < uBreaks.length - 2) {
+          addQuad([fb1, { ...b1, y: 0.50 }, { ...t1, y: t1.y }, ft1], '#cbd5e1', 'wall_back');
+        }
+      } else {
+        // Header soffit & front face above window
+        const d0 = lerp(0.25, 0.15, u0);
+        const d1 = lerp(0.25, 0.15, u1);
+        const b0 = lerp3(P.G, P.H, u0), b1 = lerp3(P.G, P.H, u1);
+        const t0 = { ...lerp3(P.E, P.F, u0), y: lerp(2.10, 2.00, u0) - 0.11 };
+        const t1 = { ...lerp3(P.E, P.F, u1), y: lerp(2.10, 2.00, u1) - 0.11 };
+        const fw0 = { x: b0.x + nBack.x * d0, y: 1.52, z: b0.z + nBack.z * d0 };
+        const fw1 = { x: b1.x + nBack.x * d1, y: 1.52, z: b1.z + nBack.z * d1 };
+        const ft0 = { x: t0.x + nBack.x * d0, y: t0.y, z: t0.z + nBack.z * d0 };
+        const ft1 = { x: t1.x + nBack.x * d1, y: t1.y, z: t1.z + nBack.z * d1 };
+        addQuad([fw0, fw1, ft1, ft0], '#94a3b8', 'wall_back');
+        // Top window lintel soffit
+        addQuad([{ ...b0, y: 1.52 }, { ...b1, y: 1.52 }, fw1, fw0], '#cbd5e1', 'wall_back');
+      }
+    }
+
+    // Unified long window-sill console at y = 0.50m (depth 0.35m from back wall)
+    const sillB0 = P.G, sillB1 = P.H;
+    const sillF0 = { x: P.G.x + nBack.x * 0.35, y: 0, z: P.G.z + nBack.z * 0.35 };
+    const sillF1 = { x: P.H.x + nBack.x * 0.35, y: 0, z: P.H.z + nBack.z * 0.35 };
+    addQuad([sillF0, sillF1, { ...sillF1, y: 0.50 }, { ...sillF0, y: 0.50 }], '#475569', 'wall_back');
+    addQuad([{ ...sillF0, y: 0.50 }, { ...sillF1, y: 0.50 }, { ...sillB1, y: 0.50 }, { ...sillB0, y: 0.50 }], '#cbd5e1', 'wall_back');
+
+    // Decorative illuminated niches in the two inter-window piers (indices 2 and 4)
+    [2, 4].forEach(idx => {
+      const uMid0 = lerp(uBreaks[idx], uBreaks[idx + 1], 0.22);
+      const uMid1 = lerp(uBreaks[idx], uBreaks[idx + 1], 0.78);
+      const d0 = lerp(0.25, 0.15, uMid0) + 0.01;
+      const d1 = lerp(0.25, 0.15, uMid1) + 0.01;
+      const b0 = lerp3(P.G, P.H, uMid0), b1 = lerp3(P.G, P.H, uMid1);
+      addQuad([
+        { x: b0.x + nBack.x * d0, y: 0.58, z: b0.z + nBack.z * d0 },
+        { x: b1.x + nBack.x * d1, y: 0.58, z: b1.z + nBack.z * d1 },
+        { x: b1.x + nBack.x * d1, y: 1.50, z: b1.z + nBack.z * d1 },
+        { x: b0.x + nBack.x * d0, y: 1.50, z: b0.z + nBack.z * d0 }
+      ], '#1e293b', 'wall_back', true);
+    });
+
+    return { polys, lines };
+  }
+
+  const sceneData = buildGeometry();
+
+  // 3D Projection
+  function project(pt) {
+    const dx = pt.x - center.x;
+    const dy = pt.y - center.y;
+    const dz = pt.z - center.z;
+
+    const cy = Math.cos(cam.yaw), sy = Math.sin(cam.yaw);
+    const cp = Math.cos(cam.pitch), sp = Math.sin(cam.pitch);
+
+    const x1 = dx * cy - dz * sy;
+    const z1 = dx * sy + dz * cy;
+
+    const y2 = dy * cp - z1 * sp;
+    const z2 = dy * sp + z1 * cp + cam.dist;
+
+    const fov = Math.min(canvas.width, canvas.height) * 0.95;
+    const scale = fov / Math.max(0.2, z2);
+
+    return {
+      x: canvas.width * 0.5 + x1 * scale + cam.panX,
+      y: canvas.height * 0.5 - y2 * scale + cam.panY,
+      z: z2
+    };
+  }
+
+  function getCameraPos() {
+    const cy = Math.cos(cam.yaw), sy = Math.sin(cam.yaw);
+    const cp = Math.cos(cam.pitch), sp = Math.sin(cam.pitch);
+    // Inverse rotation of (0, 0, -dist)
+    const z1 = -cam.dist * cp;
+    const dy = cam.dist * sp;
+    const dx = -z1 * sy;
+    const dz = z1 * cy;
+    return { x: center.x + dx, y: center.y + dy, z: center.z + dz };
+  }
+
+  function render() {
+    if (canvas.width !== wrap.clientWidth || canvas.height !== wrap.clientHeight) {
+      canvas.width = wrap.clientWidth;
+      canvas.height = wrap.clientHeight;
+    }
+
+    // Smooth camera interpolation
+    cam.yaw += (targetCam.yaw - cam.yaw) * 0.14;
+    cam.pitch += (targetCam.pitch - cam.pitch) * 0.14;
+    cam.dist += (targetCam.dist - cam.dist) * 0.14;
+    cam.panX += (targetCam.panX - cam.panX) * 0.14;
+    cam.panY += (targetCam.panY - cam.panY) * 0.14;
+
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+    const camPos = getCameraPos();
+    const lightDir = norm({ x: -0.4, y: -0.8, z: 0.3 });
+
+    // Sort polygons by average depth (painter's algorithm)
+    const renderList = [];
+    for (const poly of sceneData.polys) {
+      // Check xray culling for front-facing exterior walls
+      const mid = poly.pts.reduce((acc, p) => ({ x: acc.x + p.x / poly.pts.length, y: acc.y + p.y / poly.pts.length, z: acc.z + p.z / poly.pts.length }), { x: 0, y: 0, z: 0 });
+      const toCam = sub(camPos, mid);
+      const facing = dot(poly.normal, toCam);
+
+      let alpha = 1.0;
+      if (state.xray && facing < 0 && poly.group !== 'floor') {
+        if (currentView === 'iso' || currentView === 'top' || currentView === 'ceiling') {
+          alpha = 0.08;
+        } else if (poly.group !== currentView) {
+          alpha = 0.05;
+        }
+      }
+
+      const projPts = poly.pts.map(project);
+      if (projPts.some(p => p.z <= 0.25)) continue;
+
+      const avgZ = projPts.reduce((s, p) => s + p.z, 0) / projPts.length;
+      renderList.push({ poly, projPts, avgZ, alpha });
+    }
+
+    renderList.sort((a, b) => b.avgZ - a.avgZ);
+
+    for (const item of renderList) {
+      const { poly, projPts, alpha } = item;
+      if (alpha <= 0.02) continue;
+
+      ctx.save();
+      ctx.globalAlpha = alpha;
+      ctx.beginPath();
+      ctx.moveTo(projPts[0].x, projPts[0].y);
+      for (let i = 1; i < projPts.length; i++) {
+        ctx.lineTo(projPts[i].x, projPts[i].y);
+      }
+      ctx.closePath();
+
+      if (poly.isLed && state.led) {
+        ctx.fillStyle = '#fef08a';
+        ctx.shadowColor = '#facc15';
+        ctx.shadowBlur = 12;
+        ctx.fill();
+      } else {
+        ctx.fillStyle = poly.color;
+        ctx.fill();
+      }
+
+      ctx.shadowBlur = 0;
+      ctx.strokeStyle = state.wire ? '#38bdf8' : poly.stroke;
+      ctx.lineWidth = state.wire ? 1.2 : 0.8;
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    // Floor lines
+    for (const ln of sceneData.lines) {
+      const a = project(ln.a), b = project(ln.b);
+      if (a.z > 0.3 && b.z > 0.3) {
+        ctx.beginPath();
+        ctx.moveTo(a.x, a.y);
+        ctx.lineTo(b.x, b.y);
+        ctx.strokeStyle = ln.color;
+        ctx.lineWidth = 1;
+        ctx.stroke();
+      }
+    }
+
+    // Corner labels
+    if (state.labels) {
+      const labelInfo = {
+        A: 'A (0м)', D: 'D (0м)', G: 'G (0м)', H: 'H (0м)',
+        B: 'B (2,30м)', C: 'C (2,05м)', E: 'E (2,10м)', F: 'F (2,00м)'
+      };
+      ctx.font = 'bold 12px -apple-system, sans-serif';
+      for (const [key, pt] of Object.entries(P)) {
+        const pr = project(pt);
+        if (pr.z <= 0.3) continue;
+        ctx.fillStyle = '#3b82f6';
+        ctx.beginPath();
+        ctx.arc(pr.x, pr.y, 4, 0, Math.PI * 2);
+        ctx.fill();
+
+        const txt = labelInfo[key];
+        const w = ctx.measureText(txt).width + 10;
+        ctx.fillStyle = 'rgba(15, 23, 42, 0.85)';
+        ctx.fillRect(pr.x + 6, pr.y - 10, w, 18);
+        ctx.strokeStyle = '#3b82f6';
+        ctx.lineWidth = 1;
+        ctx.strokeRect(pr.x + 6, pr.y - 10, w, 18);
+        ctx.fillStyle = '#f8fafc';
+        ctx.fillText(txt, pr.x + 11, pr.y + 3);
+      }
+    }
+
+    requestAnimationFrame(render);
+  }
+
+  // View presets
+  function setView(v) {
+    currentView = v;
+    document.querySelectorAll('button[data-view]').forEach(b => {
+      b.classList.toggle('active', b.dataset.view === v);
+    });
+    document.getElementById('hud-title').textContent = viewDescriptions[v].title;
+    document.getElementById('hud-desc').textContent = viewDescriptions[v].desc;
+
+    targetCam.panX = 0;
+    targetCam.panY = 0;
+
+    switch (v) {
+      case 'iso':
+        targetCam = { yaw: -0.62, pitch: 0.34, dist: 10.5, panX: 0, panY: 0 };
+        break;
+      case 'top':
+        targetCam = { yaw: 0.0, pitch: 1.48, dist: 10.2, panX: 0, panY: 0 };
+        break;
+      case 'wall_left':
+        targetCam = { yaw: Math.PI / 2, pitch: 0.04, dist: 8.2, panX: 0, panY: 0 };
+        break;
+      case 'wall_right':
+        targetCam = { yaw: -Math.PI / 2, pitch: 0.04, dist: 8.2, panX: 0, panY: 0 };
+        break;
+      case 'wall_front':
+        targetCam = { yaw: Math.PI, pitch: 0.04, dist: 8.8, panX: 0, panY: 0 };
+        break;
+      case 'wall_back':
+        targetCam = { yaw: 0.0, pitch: 0.04, dist: 8.8, panX: 0, panY: 0 };
+        break;
+      case 'ceiling':
+        targetCam = { yaw: -0.45, pitch: -1.35, dist: 9.5, panX: 0, panY: 0 };
+        break;
+    }
+  }
+
+  document.querySelectorAll('button[data-view]').forEach(btn => {
+    btn.addEventListener('click', () => setView(btn.dataset.view));
+  });
+
+  document.getElementById('toggle-led').addEventListener('change', e => state.led = e.target.checked);
+  document.getElementById('toggle-xray').addEventListener('change', e => state.xray = e.target.checked);
+  document.getElementById('toggle-labels').addEventListener('change', e => state.labels = e.target.checked);
+  document.getElementById('toggle-wire').addEventListener('change', e => state.wire = e.target.checked);
+
+  // Mouse & Touch Orbit Controls
+  let isDragging = false;
+  let isPanning = false;
+  let lastX = 0, lastY = 0;
+
+  canvas.addEventListener('mousedown', e => {
+    isDragging = true;
+    isPanning = (e.button === 2 || e.shiftKey);
+    lastX = e.clientX;
+    lastY = e.clientY;
+  });
+  window.addEventListener('mouseup', () => isDragging = false);
+  canvas.addEventListener('contextmenu', e => e.preventDefault());
+
+  window.addEventListener('mousemove', e => {
+    if (!isDragging) return;
+    const dx = e.clientX - lastX;
+    const dy = e.clientY - lastY;
+    lastX = e.clientX;
+    lastY = e.clientY;
+
+    if (isPanning) {
+      targetCam.panX += dx;
+      targetCam.panY += dy;
+    } else {
+      targetCam.yaw += dx * 0.008;
+      targetCam.pitch = Math.max(-1.52, Math.min(1.52, targetCam.pitch + dy * 0.008));
+    }
+  });
+
+  canvas.addEventListener('wheel', e => {
+    e.preventDefault();
+    targetCam.dist = Math.max(3.5, Math.min(20, targetCam.dist + e.deltaY * 0.008));
+  }, { passive: false });
+
+  // Touch support
+  let lastTouchDist = 0;
+  canvas.addEventListener('touchstart', e => {
+    if (e.touches.length === 1) {
+      isDragging = true;
+      lastX = e.touches[0].clientX;
+      lastY = e.touches[0].clientY;
+    } else if (e.touches.length === 2) {
+      isDragging = false;
+      lastTouchDist = Math.hypot(
+        e.touches[0].clientX - e.touches[1].clientX,
+        e.touches[0].clientY - e.touches[1].clientY
+      );
+    }
+  });
+
+  canvas.addEventListener('touchmove', e => {
+    e.preventDefault();
+    if (e.touches.length === 1 && isDragging) {
+      const dx = e.touches[0].clientX - lastX;
+      const dy = e.touches[0].clientY - lastY;
+      lastX = e.touches[0].clientX;
+      lastY = e.touches[0].clientY;
+      targetCam.yaw += dx * 0.01;
+      targetCam.pitch = Math.max(-1.52, Math.min(1.52, targetCam.pitch + dy * 0.01));
+    } else if (e.touches.length === 2) {
+      const dist = Math.hypot(
+        e.touches[0].clientX - e.touches[1].clientX,
+        e.touches[0].clientY - e.touches[1].clientY
+      );
+      targetCam.dist = Math.max(3.5, Math.min(20, targetCam.dist - (dist - lastTouchDist) * 0.02));
+      lastTouchDist = dist;
+    }
+  }, { passive: false });
+
+  render();
+})();
+</script>
+</body>
+</html>
